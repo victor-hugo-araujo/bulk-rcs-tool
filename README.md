@@ -1,15 +1,26 @@
-# Bulk SMS + WhatsApp Sender
+# Bulk SMS + WhatsApp + RCS Sender
 
-A bulk messaging application built with React, Vite, and Twilio APIs for SMS, WhatsApp, scheduling, analytics, and two-way replies.
+A bulk messaging application built with React, Vite, and Twilio APIs for SMS, WhatsApp, RCS, scheduling, analytics, and two-way replies.
+
+> Forked from [twilio-labs/bulk-sms-tool](https://github.com/twilio-labs/bulk-sms-tool) and extended to add RCS as a first-class channel — including a unified template/free-text composer and an optional Media URL field for outbound messages.
 
 ## Features
 
 - CSV upload and contact validation
 - Immediate send and scheduled sending
-- SMS and WhatsApp sender configuration
-- WhatsApp Content Template support
+- SMS, WhatsApp and **RCS** sender configuration
+- Twilio Content Template support (WhatsApp and RCS)
+- **Free-text RCS messages with optional Media URL** (image / video / document)
 - Delivery progress and result tracking
 - Replies (Beta): two-way conversation view for SMS and WhatsApp
+
+## RCS Channel
+
+When you pick **RCS** as the channel:
+
+- In the *Compose Message* step you can choose **Use Content Template** to pick any Twilio Content template from your account (the same picker used for WhatsApp), or **Free-text Message** to type a body with the usual `{name}` / `{phone}` placeholders.
+- In free-text mode an optional **Media URL** field is available. Provide a public `https://` URL to attach an image, video, audio or document. Variable placeholders such as `{photo}` are also supported and are replaced per contact.
+- We recommend pairing RCS with a Messaging Service that includes a verified RCS agent. Destination devices without RCS support may not receive the message — configure fallback behavior in your Twilio Messaging Service if needed.
 
 ## Replies (Beta)
 
@@ -41,7 +52,8 @@ For full implementation details, see [CONVERSATIONS_FEATURE.md](CONVERSATIONS_FE
   - API Key SID + API Key Secret (for realtime Replies)
 - Twilio sender setup
   - SMS number and/or
-  - WhatsApp-enabled sender (Sandbox or approved production sender)
+  - WhatsApp-enabled sender (Sandbox or approved production sender) and/or
+  - RCS-enabled Messaging Service / agent
 
 ### Installation
 
@@ -68,9 +80,12 @@ For full implementation details, see [CONVERSATIONS_FEATURE.md](CONVERSATIONS_FE
 
 ## Usage
 
-1. Configure Twilio credentials and sender settings
+1. Configure Twilio credentials and sender settings (pick **SMS**, **WhatsApp** or **RCS** as the channel)
 2. Upload a CSV contact list
-3. Compose SMS text or choose a WhatsApp template
+3. Compose:
+   - SMS → free text with variables
+   - WhatsApp → pick an approved Content template
+   - RCS → pick a Content template **or** type free text + optional Media URL
 4. Send now or schedule
 5. Open Replies (Beta) to monitor and respond to inbound messages
 

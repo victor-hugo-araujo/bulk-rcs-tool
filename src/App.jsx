@@ -24,6 +24,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('bulk')
   const [message, setMessage] = useState('')
   const [contentTemplate, setContentTemplate] = useState(null)
+  const [mediaUrl, setMediaUrl] = useState('')
   const [smsPricingCountry, setSmsPricingCountry] = useState('US')
   const [whatsAppPricingCountry, setWhatsAppPricingCountry] = useState('US')
 
@@ -49,6 +50,7 @@ function App() {
     // Clear message
     setMessage('')
     setContentTemplate(null)
+    setMediaUrl('')
     
     // Clear SMS results and reset sending state
     smsHook.resetSendingState()
@@ -62,8 +64,14 @@ function App() {
   // Computed values
   const validationSummary = contactsHook.getValidationSummary()
   const isWhatsAppChannel = settingsHook.senderConfig.channel === 'whatsapp'
+  const isRcsChannel = settingsHook.senderConfig.channel === 'rcs'
   const isTemplateConfigured = !!contentTemplate?.contentSid && Object.values(contentTemplate?.variables || {}).every(value => String(value).trim().length > 0)
-  const isMessageConfigured = isWhatsAppChannel ? isTemplateConfigured : !!message.trim()
+  // WhatsApp requires a template; RCS allows template OR free text; SMS allows only free text.
+  const isMessageConfigured = isWhatsAppChannel
+    ? isTemplateConfigured
+    : isRcsChannel
+      ? (isTemplateConfigured || !!message.trim())
+      : !!message.trim()
   
   // Simple send handler
   const handleSendSMS = async () => {
@@ -78,15 +86,18 @@ function App() {
     if (!isMessageConfigured || validationSummary.summary.valid === 0) {
       alert(isWhatsAppChannel
         ? 'Please select a valid WhatsApp template, complete all template variables, and upload valid contacts'
-        : 'Please enter a message and upload valid contacts')
+        : isRcsChannel
+          ? 'Please select a template or type a message, and upload valid contacts'
+          : 'Please enter a message and upload valid contacts')
       return
     }
-    
+
     try {
       await smsHook.sendBulkMessages({
         contacts: contactsHook.contacts,
         message: message,
         contentTemplate,
+        mediaUrl,
         twilioConfig: settingsHook.twilioConfig,
         senderConfig: settingsHook.senderConfig,
         onContactUpdate: contactsHook.updateContactStatus,
@@ -97,15 +108,16 @@ function App() {
       alert(`Failed to send messages: ${error.message}`)
     }
   }
-  
+
   // Handle scheduling messages with delay
   const handleScheduleMessages = useCallback(async (params) => {
     return await schedulerHook.scheduleMessage({
       ...params,
       contentTemplate,
+      mediaUrl,
       messageDelay: settingsHook.smsSettings.messageDelay
     })
-  }, [schedulerHook.scheduleMessage, contentTemplate, settingsHook.smsSettings.messageDelay])
+  }, [schedulerHook.scheduleMessage, contentTemplate, mediaUrl, settingsHook.smsSettings.messageDelay])
 
   // Check if configurations are complete
   const isConfigurationComplete = useMemo(() => {
@@ -239,6 +251,8 @@ function App() {
                   senderConfig={settingsHook.senderConfig}
                   contentTemplate={contentTemplate}
                   onContentTemplateChange={setContentTemplate}
+                  mediaUrl={mediaUrl}
+                  onMediaUrlChange={setMediaUrl}
                 />
               )}
 

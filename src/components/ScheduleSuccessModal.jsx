@@ -56,7 +56,7 @@ const ScheduleSuccessModal = ({
                     Message Scheduled Successfully!
                   </h3>
                   <p className="text-sm text-green-700">
-                    Your {scheduledMessage.channel === 'whatsapp' ? 'WhatsApp message' : 'message'} will be sent automatically
+                    Your {scheduledMessage.channel === 'whatsapp' ? 'WhatsApp message' : scheduledMessage.channel === 'rcs' ? 'RCS message' : 'message'} will be sent automatically
                   </p>
                 </div>
               </div>

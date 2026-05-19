@@ -8,14 +8,14 @@ export const useSMS = () => {
   const [progress, setProgress] = useState(0)
   const [results, setResults] = useState({ success: 0, failed: 0, errors: [] })
 
-  const sendBulkMessages = useCallback(async ({ contacts, message, contentTemplate = null, twilioConfig, senderConfig, onContactUpdate, messageDelay = 1000 }) => {
+  const sendBulkMessages = useCallback(async ({ contacts, message, contentTemplate = null, mediaUrl = '', twilioConfig, senderConfig, onContactUpdate, messageDelay = 1000 }) => {
     setSending(true)
     setProgress(0)
     setResults({ success: 0, failed: 0, errors: [] })
 
     try {
       const validContacts = contacts.filter(contact => validatePhoneNumber(contact.phone))
-      
+
       if (validContacts.length === 0) {
         throw new Error('No valid phone numbers found')
       }
@@ -29,6 +29,7 @@ export const useSMS = () => {
         contacts: validContacts, // Send full contact objects
         message,
         contentTemplate,
+        mediaUrl,
         twilioConfig,
         senderConfig,
         channel: senderConfig?.channel || 'sms',

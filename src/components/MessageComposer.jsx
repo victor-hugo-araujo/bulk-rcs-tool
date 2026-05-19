@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MessageSquare, Type, Hash, Eye, RefreshCw } from 'lucide-react'
+import { MessageSquare, Type, Hash, Eye, RefreshCw, Image as ImageIcon, Sparkles } from 'lucide-react'
 import { getContentTemplates } from '../services/smsService'
 
 const MessageComposer = ({
@@ -9,8 +9,10 @@ const MessageComposer = ({
   twilioConfig,
   senderConfig,
   contentTemplate,
-  onContentTemplateChange
-}) => {  
+  onContentTemplateChange,
+  mediaUrl = '',
+  onMediaUrlChange
+}) => {
   const [templates, setTemplates] = useState([])
   const [loadingTemplates, setLoadingTemplates] = useState(false)
   const [templatesError, setTemplatesError] = useState('')
@@ -18,16 +20,25 @@ const MessageComposer = ({
   const [isListPickerOpen, setIsListPickerOpen] = useState(false)
 
   const isWhatsApp = senderConfig?.channel === 'whatsapp'
-  const isTemplateMode = isWhatsApp && !!contentTemplate?.contentSid
+  const isRcs = senderConfig?.channel === 'rcs'
+  // For RCS, the user picks between using a template OR typing free text.
+  // 'template' means a Twilio Content template was selected; 'freeform' is the textarea.
+  const [rcsComposeMode, setRcsComposeMode] = useState(contentTemplate?.contentSid ? 'template' : 'freeform')
+
+  const isTemplateMode = (isWhatsApp || (isRcs && rcsComposeMode === 'template')) && !!contentTemplate?.contentSid
+  const showTextarea = !isWhatsApp && !(isRcs && rcsComposeMode === 'template')
+  const showTemplatePicker = isWhatsApp || (isRcs && rcsComposeMode === 'template')
+  // Media URL is available for any free-text composition (currently surfaced for RCS to keep parity with the original SMS/WhatsApp UI).
+  const showMediaUrlInput = isRcs && rcsComposeMode === 'freeform'
 
   // Get available variables from contacts
-  const availableVariables = contacts.length > 0 
+  const availableVariables = contacts.length > 0
     ? Object.keys(contacts[0]).filter(key => !['id', 'status'].includes(key))
     : []
 
   const hasAuthTokenCreds = Boolean(twilioConfig?.accountSid && twilioConfig?.authToken)
   const hasApiKeyCreds = Boolean(twilioConfig?.accountSid && twilioConfig?.apiKeySid && twilioConfig?.apiKeySecret)
-  const canFetchTemplates = isWhatsApp && (hasAuthTokenCreds || hasApiKeyCreds)
+  const canFetchTemplates = (isWhatsApp || (isRcs && rcsComposeMode === 'template')) && (hasAuthTokenCreds || hasApiKeyCreds)
 
   const variableKeys = useMemo(
     () => Object.keys(contentTemplate?.variables || {}),
@@ -63,13 +74,33 @@ const MessageComposer = ({
     if (canFetchTemplates) {
       fetchTemplates()
     }
-  }, [twilioConfig?.accountSid, twilioConfig?.authToken, twilioConfig?.apiKeySid, twilioConfig?.apiKeySecret, senderConfig?.channel, includeUnapprovedTemplates])
+  }, [twilioConfig?.accountSid, twilioConfig?.authToken, twilioConfig?.apiKeySid, twilioConfig?.apiKeySecret, senderConfig?.channel, includeUnapprovedTemplates, rcsComposeMode])
 
+  // Clear template selection when the channel/mode is incompatible with templates
   useEffect(() => {
-    if (!isWhatsApp && contentTemplate) {
+    const templatesAreAvailable = isWhatsApp || (isRcs && rcsComposeMode === 'template')
+    if (!templatesAreAvailable && contentTemplate) {
       onContentTemplateChange?.(null)
     }
-  }, [isWhatsApp, contentTemplate, onContentTemplateChange])
+  }, [isWhatsApp, isRcs, rcsComposeMode, contentTemplate, onContentTemplateChange])
+
+  // When switching channels, reset RCS compose mode to a sensible default
+  useEffect(() => {
+    if (!isRcs) return
+    if (rcsComposeMode === 'template' && !contentTemplate?.contentSid) {
+      // Stay in template mode; user is about to pick one.
+      return
+    }
+  }, [isRcs])
+
+  // When the user clears the media URL or switches away from RCS, drop any stale media URL
+  useEffect(() => {
+    if (!isRcs || rcsComposeMode !== 'freeform') {
+      if (mediaUrl) {
+        onMediaUrlChange?.('')
+      }
+    }
+  }, [isRcs, rcsComposeMode])
 
   useEffect(() => {
     if (!contentTemplate?.contentSid) {
@@ -390,7 +421,43 @@ const MessageComposer = ({
 
   return (
     <div className="space-y-4">
-      {!isWhatsApp && (
+      {isRcs && (
+        <div className="border border-indigo-200 bg-indigo-50 rounded-lg p-3">
+          <div className="flex items-center mb-2">
+            <Sparkles className="h-4 w-4 text-indigo-700 mr-2" />
+            <span className="text-sm font-semibold text-indigo-900">RCS — Compose Mode</span>
+          </div>
+          <p className="text-xs text-indigo-800 mb-3">
+            Pick a Twilio Content template from your account, or write a free-form message with optional media. Variable placeholders like {'{name}'} or {'{phone}'} are personalized per contact.
+          </p>
+          <div className="flex space-x-1 bg-white p-1 rounded-lg border border-indigo-200">
+            <button
+              type="button"
+              onClick={() => setRcsComposeMode('template')}
+              className={`flex items-center px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex-1 justify-center ${
+                rcsComposeMode === 'template'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-indigo-700 hover:bg-indigo-100'
+              }`}
+            >
+              Use Content Template
+            </button>
+            <button
+              type="button"
+              onClick={() => setRcsComposeMode('freeform')}
+              className={`flex items-center px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex-1 justify-center ${
+                rcsComposeMode === 'freeform'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-indigo-700 hover:bg-indigo-100'
+              }`}
+            >
+              Free-text Message
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showTextarea && (
         <div className="flex items-center text-sm text-gray-600">
           <Type className="h-4 w-4 mr-1" />
           <span className="font-medium">{message.length}</span>
@@ -398,15 +465,21 @@ const MessageComposer = ({
         </div>
       )}
 
-      {isWhatsApp && (
-        <div className="border border-green-200 bg-green-50 rounded-lg p-4 space-y-4">
+      {showTemplatePicker && (
+        <div className={`border rounded-lg p-4 space-y-4 ${isRcs ? 'border-indigo-200 bg-indigo-50/40' : 'border-green-200 bg-green-50'}`}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm font-semibold text-green-900">WhatsApp Content Template</div>
-              <div className="text-xs text-green-700">
-                {includeUnapprovedTemplates
-                  ? 'Approved and unapproved templates are shown for testing.'
-                  : 'Only WhatsApp-approved templates are shown.'}
+              <div className={`text-sm font-semibold ${isRcs ? 'text-indigo-900' : 'text-green-900'}`}>
+                {isRcs ? 'RCS Content Template' : 'WhatsApp Content Template'}
+              </div>
+              <div className={`text-xs ${isRcs ? 'text-indigo-700' : 'text-green-700'}`}>
+                {isRcs
+                  ? (includeUnapprovedTemplates
+                      ? 'Approved and unapproved templates are shown for testing.'
+                      : 'Only approved templates are shown.')
+                  : (includeUnapprovedTemplates
+                      ? 'Approved and unapproved templates are shown for testing.'
+                      : 'Only WhatsApp-approved templates are shown.')}
                 {' '}Select one and fill required variables.
               </div>
             </div>
@@ -414,7 +487,7 @@ const MessageComposer = ({
               type="button"
               onClick={fetchTemplates}
               disabled={!canFetchTemplates || loadingTemplates}
-              className="inline-flex items-center px-3 py-1 text-xs rounded-md bg-white border border-green-300 text-green-800 disabled:opacity-50"
+              className={`inline-flex items-center px-3 py-1 text-xs rounded-md bg-white border disabled:opacity-50 ${isRcs ? 'border-indigo-300 text-indigo-800' : 'border-green-300 text-green-800'}`}
             >
               <RefreshCw className={`w-3 h-3 mr-1 ${loadingTemplates ? 'animate-spin' : ''}`} />
               Refresh
@@ -456,16 +529,20 @@ const MessageComposer = ({
             </select>
             {canFetchTemplates && !loadingTemplates && templates.length === 0 && (
               <p className="text-xs text-gray-600 mt-1">
-                {includeUnapprovedTemplates
-                  ? 'No WhatsApp templates found for this account.'
-                  : 'No approved WhatsApp templates found for this account.'}
+                {isRcs
+                  ? (includeUnapprovedTemplates
+                      ? 'No templates found for this account.'
+                      : 'No approved templates found for this account.')
+                  : (includeUnapprovedTemplates
+                      ? 'No WhatsApp templates found for this account.'
+                      : 'No approved WhatsApp templates found for this account.')}
               </p>
             )}
           </div>
 
           {isTemplateMode && (
             <div className="space-y-3">
-              <p className="text-xs text-green-800">
+              <p className={`text-xs ${isRcs ? 'text-indigo-800' : 'text-green-800'}`}>
                 Set each template variable. Placeholders like {'{name}'} or {'{phone}'} are supported and will be personalized per contact.
               </p>
 
@@ -490,7 +567,7 @@ const MessageComposer = ({
                 <div className="flex items-center justify-between px-4 py-2 bg-gray-50 border-b border-gray-200">
                   <div className="flex items-center">
                     <Eye className="h-4 w-4 text-gray-500 mr-2" />
-                    <span className="text-sm font-medium text-gray-700">WhatsApp Template Preview</span>
+                    <span className="text-sm font-medium text-gray-700">{isRcs ? 'RCS Template Preview' : 'WhatsApp Template Preview'}</span>
                   </div>
                 </div>
                 <div className="p-4">
@@ -636,7 +713,7 @@ const MessageComposer = ({
       )}
 
       {/* Message Textarea */}
-      {!isWhatsApp && (
+      {showTextarea && (
         <div className="relative">
           <textarea
             value={message}
@@ -645,6 +722,31 @@ const MessageComposer = ({
             rows={6}
             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:shadow-lg transition-shadow resize-none"
           />
+        </div>
+      )}
+
+      {/* Media URL (optional) — surfaced for RCS free-text composition */}
+      {showMediaUrlInput && (
+        <div className="border border-indigo-200 bg-white rounded-lg p-4">
+          <label className="flex items-center text-sm font-medium text-indigo-900 mb-2">
+            <ImageIcon className="h-4 w-4 mr-2" />
+            Media URL <span className="text-xs text-gray-500 font-normal ml-2">(optional)</span>
+          </label>
+          <input
+            type="url"
+            value={mediaUrl}
+            onChange={(e) => onMediaUrlChange?.(e.target.value)}
+            placeholder="https://example.com/image.jpg"
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:shadow-lg transition-shadow"
+          />
+          <p className="text-xs text-gray-500 mt-2">
+            Public URL to an image, video, audio or document attached to the message. Variable placeholders like {'{photo}'} are also supported and will be replaced per contact.
+          </p>
+          {mediaUrl && isLikelyImageUrl(mediaUrl) && (
+            <div className="mt-3 max-w-xs">
+              <img src={mediaUrl} alt="Media preview" className="rounded-md border border-gray-200 max-h-40 object-cover" />
+            </div>
+          )}
         </div>
       )}
 
@@ -672,14 +774,14 @@ const MessageComposer = ({
               </button>
             ))}
           </div>
-          {!isWhatsApp && <p className="text-xs text-blue-600 mt-2">
+          {showTextarea && <p className="text-xs text-blue-600 mt-2">
             Click any variable to insert it into your message, or type them manually.
           </p>}
         </div>
       )}
 
       {/* Message Preview */}
-      {!isWhatsApp && message.trim() && (
+      {showTextarea && message.trim() && (
         <div className="border border-gray-200 rounded-lg">
           <div className="flex items-center justify-between px-4 py-2 bg-gray-50 border-b border-gray-200">
             <div className="flex items-center">
@@ -725,14 +827,25 @@ const MessageComposer = ({
       )}
 
       {/* Tips */}
-      {!isWhatsApp && !message.trim() && !isTemplateMode && (
+      {showTextarea && !message.trim() && !isTemplateMode && (
         <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
           <h4 className="text-sm font-medium text-blue-900 mb-2">💡 Message Tips:</h4>
           <ul className="text-sm text-blue-800 space-y-1 list-disc list-inside">
-            <li>Keep messages under 160 characters to avoid extra charges</li>
-            <li>Use variables like {'{name}'} for personalization</li>
-            <li>Include emojis sparingly (they use more characters)</li>
-            <li>Test with a small group first</li>
+            {isRcs ? (
+              <>
+                <li>RCS supports rich content — long-form text, suggested actions and media</li>
+                <li>Provide a Media URL above to send an image/video/document along with your text</li>
+                <li>Use variables like {'{name}'} for personalization</li>
+                <li>Devices without RCS capability may not receive this message</li>
+              </>
+            ) : (
+              <>
+                <li>Keep messages under 160 characters to avoid extra charges</li>
+                <li>Use variables like {'{name}'} for personalization</li>
+                <li>Include emojis sparingly (they use more characters)</li>
+                <li>Test with a small group first</li>
+              </>
+            )}
           </ul>
         </div>
       )}

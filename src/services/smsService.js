@@ -10,7 +10,7 @@ import { API_ENDPOINTS } from '../utils/constants'
  * @param {number} params.messageDelay - Delay between messages in milliseconds
  * @returns {Promise<Object>} - API response
  */
-export const sendBulkSMS = async ({ contacts, message, contentTemplate = null, twilioConfig, senderConfig, channel = senderConfig?.channel || 'sms', messageDelay = 1000 }) => {
+export const sendBulkSMS = async ({ contacts, message, contentTemplate = null, mediaUrl = '', twilioConfig, senderConfig, channel = senderConfig?.channel || 'sms', messageDelay = 1000 }) => {
   const response = await fetch(API_ENDPOINTS.SEND_BULK_SMS, {
     method: 'POST',
     headers: {
@@ -20,6 +20,7 @@ export const sendBulkSMS = async ({ contacts, message, contentTemplate = null, t
       contacts,
       message,
       contentTemplate,
+      mediaUrl,
       twilioConfig,
       senderConfig,
       channel,
@@ -46,7 +47,7 @@ export const sendBulkSMS = async ({ contacts, message, contentTemplate = null, t
  * @param {number} params.messageDelay - Delay between messages in milliseconds
  * @returns {Promise<Object>} - API response with job ID
  */
-export const scheduleSMS = async ({ contacts, message, contentTemplate = null, twilioConfig, senderConfig, channel = senderConfig?.channel || 'sms', scheduledDateTime, messageDelay = 1000 }) => {
+export const scheduleSMS = async ({ contacts, message, contentTemplate = null, mediaUrl = '', twilioConfig, senderConfig, channel = senderConfig?.channel || 'sms', scheduledDateTime, messageDelay = 1000 }) => {
   const response = await fetch(API_ENDPOINTS.SCHEDULE_SMS, {
     method: 'POST',
     headers: {
@@ -56,6 +57,7 @@ export const scheduleSMS = async ({ contacts, message, contentTemplate = null, t
       contacts,
       message,
       contentTemplate,
+      mediaUrl,
       twilioConfig,
       senderConfig,
       channel,

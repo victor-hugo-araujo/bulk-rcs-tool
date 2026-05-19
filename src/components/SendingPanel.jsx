@@ -43,6 +43,7 @@ const SendingPanel = ({
   const [whatsAppTwilioFee, setWhatsAppTwilioFee] = useState(0.005)
   const isTemplateMode = !!contentTemplate?.contentSid
   const isWhatsAppChannel = senderConfig?.channel === 'whatsapp'
+  const isRcsChannel = senderConfig?.channel === 'rcs'
   const contactCount = contacts?.length || 0
 
   const analytics = getMessageAnalytics
@@ -349,7 +350,11 @@ const SendingPanel = ({
         </div>
 
         <p className="text-xs text-gray-500 mb-4">
-          Based on {isWhatsAppChannel ? `WhatsApp ${whatsAppPricingCountry}` : `SMS ${smsPricingCountry}`} pricing selection from Analytics.
+          Based on {isWhatsAppChannel
+            ? `WhatsApp ${whatsAppPricingCountry}`
+            : isRcsChannel
+              ? `RCS (estimated using SMS ${smsPricingCountry} pricing as a proxy)`
+              : `SMS ${smsPricingCountry}`} pricing selection from Analytics.
         </p>
 
         {/* Readiness Checks */}

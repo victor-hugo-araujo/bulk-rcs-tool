@@ -60,7 +60,7 @@ export const useScheduler = () => {
     return localResult
   }, [scheduledJobs])
 
-  const scheduleMessage = useCallback(async ({ contacts, message, contentTemplate = null, twilioConfig, senderConfig, messageDelay = 1000 }) => {
+  const scheduleMessage = useCallback(async ({ contacts, message, contentTemplate = null, mediaUrl = '', twilioConfig, senderConfig, messageDelay = 1000 }) => {
     const { scheduledDate, scheduledTime } = scheduledSending
 
     // Validation
@@ -84,6 +84,7 @@ export const useScheduler = () => {
         contacts,
         message,
         contentTemplate,
+        mediaUrl,
         twilioConfig,
         senderConfig,
         channel: selectedChannel,
@@ -105,6 +106,7 @@ export const useScheduler = () => {
         jobId: resolvedJobId,
         message: message,
         contentTemplate,
+        mediaUrl,
         channel: selectedChannel,
         contacts: contacts,
         scheduledDateTime: scheduledDateTime,
@@ -117,6 +119,7 @@ export const useScheduler = () => {
       const newJob = {
         id: resolvedJobId,
         contentTemplate,
+        mediaUrl,
         channel: selectedChannel,
         status: 'scheduled',
         contactCount: contacts.length,

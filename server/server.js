@@ -18,7 +18,7 @@ const conversationsTokenLimiter = rateLimit({
 // In-memory storage for scheduled jobs (in production, use a database)
 const scheduledJobs = new Map();
 const scheduledTimeouts = new Map(); // Store timeout IDs for cancellation
-const SUPPORTED_CHANNELS = ['sms', 'whatsapp'];
+const SUPPORTED_CHANNELS = ['sms', 'whatsapp', 'rcs'];
 const WHATSAPP_CATEGORY_DEFAULT = 'marketing';
 const TWILIO_WHATSAPP_FEE_PER_MESSAGE = 0.005;
 const WHATSAPP_RATE_CARD_SOURCE_URL = 'https://www.twilio.com/en-us/whatsapp/pricing';
@@ -55,7 +55,25 @@ const formatAddressForChannel = (phone, channel) => {
     return `whatsapp:${normalizedPhone}`;
   }
 
+  // RCS uses plain E.164 addresses; the RCS routing is performed by the Messaging Service / agent.
   return normalizedPhone;
+};
+
+const sanitizeMediaUrlsForChannel = (mediaUrl, contact) => {
+  if (!mediaUrl) return [];
+
+  const list = Array.isArray(mediaUrl) ? mediaUrl : [mediaUrl];
+
+  return list
+    .map((entry) => {
+      if (typeof entry !== 'string') return null;
+      const personalized = typeof contact === 'object' ? personalizeMessage(entry, contact) : entry;
+      const trimmed = String(personalized || '').trim();
+      if (!trimmed) return null;
+      if (!/^https?:\/\//i.test(trimmed)) return null;
+      return trimmed;
+    })
+    .filter(Boolean);
 };
 
 const normalizeAddressValue = (value) => {
@@ -580,7 +598,7 @@ const createTwilioRestClient = (config = {}) => {
 
 // Function to send bulk SMS
 const sendBulkSMSJob = async (jobData) => {
-  const { contacts, message, contentTemplate, twilioConfig, senderConfig, channel = 'sms', jobId, messageDelay = 1000 } = jobData;
+  const { contacts, message, contentTemplate, mediaUrl, twilioConfig, senderConfig, channel = 'sms', jobId, messageDelay = 1000 } = jobData;
   const client = twilio(twilioConfig.accountSid, twilioConfig.authToken);
   
   console.log(`Starting scheduled SMS job ${jobId} for ${contacts.length} contacts`);
@@ -607,7 +625,8 @@ const sendBulkSMSJob = async (jobData) => {
         to: formatAddressForChannel(normalizedPhone, channel)
       };
 
-      const useContentTemplate = channel === 'whatsapp' && contentTemplate?.contentSid;
+      // Templates apply to WhatsApp and RCS.
+      const useContentTemplate = (channel === 'whatsapp' || channel === 'rcs') && Boolean(contentTemplate?.contentSid);
 
       if (useContentTemplate) {
         const personalizedVariables = personalizeTemplateVariables(contentTemplate.variables, contact);
@@ -618,6 +637,11 @@ const sendBulkSMSJob = async (jobData) => {
       } else {
         const personalizedMessage = personalizeMessage(message, contact);
         messageParams.body = personalizedMessage;
+
+        const personalizedMediaUrls = sanitizeMediaUrlsForChannel(mediaUrl, contact);
+        if (personalizedMediaUrls.length > 0) {
+          messageParams.mediaUrl = personalizedMediaUrls;
+        }
       }
 
       // Set sender based on configuration
@@ -890,7 +914,7 @@ app.post('/api/sms-pricing', async (req, res) => {
 // Bulk SMS endpoint
 app.post('/api/send-bulk-sms', async (req, res) => {
   try {
-    const { contacts, message, contentTemplate, twilioConfig, senderConfig, channel = 'sms', messageDelay = 1000 } = req.body;
+    const { contacts, message, contentTemplate, mediaUrl, twilioConfig, senderConfig, channel = 'sms', messageDelay = 1000 } = req.body;
     const normalizedChannel = normalizeChannel(channel);
 
     if (!normalizedChannel) {
@@ -955,7 +979,8 @@ app.post('/api/send-bulk-sms', async (req, res) => {
       failed: []
     };
 
-    const useContentTemplate = normalizedChannel === 'whatsapp' && contentTemplate?.contentSid;
+    // Templates apply to WhatsApp and RCS channels.
+    const useContentTemplate = (normalizedChannel === 'whatsapp' || normalizedChannel === 'rcs') && Boolean(contentTemplate?.contentSid);
 
     if (!useContentTemplate && (!message || !message.trim())) {
       return res.status(400).json({
@@ -963,7 +988,7 @@ app.post('/api/send-bulk-sms', async (req, res) => {
       });
     }
 
-    if (normalizedChannel === 'whatsapp' && contentTemplate && !contentTemplate.contentSid) {
+    if ((normalizedChannel === 'whatsapp' || normalizedChannel === 'rcs') && contentTemplate && !contentTemplate.contentSid) {
       return res.status(400).json({
         error: 'Invalid content template configuration'
       });
@@ -972,12 +997,12 @@ app.post('/api/send-bulk-sms', async (req, res) => {
     // Send SMS to each contact with delay to avoid rate limiting
     for (let i = 0; i < contacts.length; i++) {
       const contact = contacts[i];
-      
+
       try {
         // Handle both contact objects and simple phone number strings
         const phoneNumber = typeof contact === 'string' ? contact : contact.phone;
         const normalizedPhone = phoneNumber?.replace(/^whatsapp:/i, '').trim();
-        
+
         if (!isValidPhoneNumber(normalizedPhone)) {
           results.failed.push({
             phone: normalizedPhone,
@@ -1003,6 +1028,11 @@ app.post('/api/send-bulk-sms', async (req, res) => {
             : message;
 
           messageParams.body = personalizedMessage;
+
+          const personalizedMediaUrls = sanitizeMediaUrlsForChannel(mediaUrl, contact);
+          if (personalizedMediaUrls.length > 0) {
+            messageParams.mediaUrl = personalizedMediaUrls;
+          }
         }
 
         // Set sender based on configuration
@@ -1057,7 +1087,7 @@ app.post('/api/send-bulk-sms', async (req, res) => {
 // Scheduled SMS endpoint
 app.post('/api/schedule-sms', async (req, res) => {
   try {
-    const { contacts, message, contentTemplate, twilioConfig, senderConfig, channel = 'sms', scheduledDateTime, messageDelay = 1000 } = req.body;
+    const { contacts, message, contentTemplate, mediaUrl, twilioConfig, senderConfig, channel = 'sms', scheduledDateTime, messageDelay = 1000 } = req.body;
     const normalizedChannel = normalizeChannel(channel);
 
     if (!normalizedChannel) {
@@ -1101,7 +1131,7 @@ app.post('/api/schedule-sms', async (req, res) => {
       });
     }
 
-    const useContentTemplate = normalizedChannel === 'whatsapp' && contentTemplate?.contentSid;
+    const useContentTemplate = (normalizedChannel === 'whatsapp' || normalizedChannel === 'rcs') && Boolean(contentTemplate?.contentSid);
 
     if (!useContentTemplate && (!message || !message.trim())) {
       return res.status(400).json({
@@ -1109,7 +1139,7 @@ app.post('/api/schedule-sms', async (req, res) => {
       });
     }
 
-    if (normalizedChannel === 'whatsapp' && contentTemplate && !contentTemplate.contentSid) {
+    if ((normalizedChannel === 'whatsapp' || normalizedChannel === 'rcs') && contentTemplate && !contentTemplate.contentSid) {
       return res.status(400).json({
         error: 'Invalid content template configuration'
       });
@@ -1117,8 +1147,8 @@ app.post('/api/schedule-sms', async (req, res) => {
 
     // Validate sender configuration
     if (!senderConfig) {
-      return res.status(400).json({ 
-        error: 'Sender configuration is required' 
+      return res.status(400).json({
+        error: 'Sender configuration is required'
       });
     }
 
@@ -1157,6 +1187,7 @@ app.post('/api/schedule-sms', async (req, res) => {
       }),
       message,
       contentTemplate,
+      mediaUrl,
       twilioConfig,
       senderConfig,
       channel: normalizedChannel,

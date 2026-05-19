@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Phone, MessageSquare, RefreshCw, AlertCircle } from 'lucide-react'
+import { Phone, MessageSquare, RefreshCw, AlertCircle, Sparkles } from 'lucide-react'
 
 const SenderConfiguration = ({ 
   twilioConfig, 
@@ -210,13 +210,25 @@ const SenderConfiguration = ({
             <MessageSquare className="w-4 h-4 mr-2" />
             WhatsApp
           </button>
+          <button
+            type="button"
+            onClick={() => handleChannelChange('rcs')}
+            className={`flex items-center px-4 py-2 rounded-md text-sm font-medium transition-colors flex-1 justify-center ${
+              channel === 'rcs'
+                ? 'bg-white text-red-700 shadow-sm'
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Sparkles className="w-4 h-4 mr-2" />
+            RCS
+          </button>
         </div>
       </div>
 
       {/* Sender Type Toggle */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-3">
-          Sender Type ({channel === 'whatsapp' ? 'WhatsApp' : 'SMS'})
+          Sender Type ({channel === 'whatsapp' ? 'WhatsApp' : channel === 'rcs' ? 'RCS' : 'SMS'})
         </label>
         <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg">
           <button
@@ -388,13 +400,16 @@ const SenderConfiguration = ({
                 placeholder={
                   channel === 'whatsapp'
                     ? 'Enter your WhatsApp-enabled Twilio number (e.g., +14155238886)'
-                    : 'Enter your Twilio phone number (e.g., +1234567890)'
+                    : channel === 'rcs'
+                      ? 'Enter your RCS-enabled Twilio sender (e.g., +1234567890)'
+                      : 'Enter your Twilio phone number (e.g., +1234567890)'
                 }
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:shadow-lg transition-shadow"
               />
               <p className="text-xs text-gray-500 mt-2">
                 Must include country code in E.164 format (e.g., +1 for US, +57 for Colombia).
                 {channel === 'whatsapp' && ' The app will automatically send using the whatsapp: prefix.'}
+                {channel === 'rcs' && ' For RCS we recommend using a Messaging Service that includes an approved RCS agent.'}
               </p>
             </>
           )}
@@ -477,11 +492,15 @@ const SenderConfiguration = ({
           Sender Configuration Options:
         </p>
         <ul className="text-sm text-blue-700 space-y-1 list-disc list-inside">
-          <li><strong>Phone Number:</strong> Send from a single Twilio number ({channel === 'whatsapp' ? 'WhatsApp-enabled required' : 'SMS-capable required'})</li>
+          <li><strong>Phone Number:</strong> Send from a single Twilio number ({channel === 'whatsapp' ? 'WhatsApp-enabled required' : channel === 'rcs' ? 'RCS-enabled sender required' : 'SMS-capable required'})</li>
           <li><strong>Messaging Service:</strong> Send from a pool of numbers with automatic failover and compliance features</li>
         </ul>
         <p className="text-xs text-blue-600 mt-3">
-          💡 <strong>Tip:</strong> For WhatsApp, use a sender enabled in Twilio WhatsApp Sandbox or a production-approved WhatsApp sender.
+          💡 <strong>Tip:</strong> {channel === 'whatsapp'
+            ? 'For WhatsApp, use a sender enabled in Twilio WhatsApp Sandbox or a production-approved WhatsApp sender.'
+            : channel === 'rcs'
+              ? 'For RCS, use a Messaging Service with a verified RCS agent. The destination device must have RCS enabled to receive the message; otherwise Twilio may fall back according to your messaging service configuration.'
+              : 'For SMS, you can use any SMS-capable Twilio sender number or a messaging service.'}
         </p>
       </div>
     </div>

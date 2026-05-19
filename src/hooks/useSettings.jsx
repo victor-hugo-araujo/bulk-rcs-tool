@@ -65,8 +65,8 @@ export const useSettings = () => {
   }, [twilioConfig])
 
   const validateSenderConfig = useCallback(() => {
-    if (senderConfig.channel !== 'sms' && senderConfig.channel !== 'whatsapp') {
-      throw new Error('Please choose a valid channel (SMS or WhatsApp)')
+    if (!['sms', 'whatsapp', 'rcs'].includes(senderConfig.channel)) {
+      throw new Error('Please choose a valid channel (SMS, WhatsApp or RCS)')
     }
 
     if (senderConfig.type === 'phone') {

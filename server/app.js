@@ -87,11 +87,36 @@ const DEFAULT_WHATSAPP_RATE_CARDS = [
   }
 ];
 
-const normalizeChannel = (channel) => (channel === 'whatsapp' ? 'whatsapp' : 'sms');
+const SUPPORTED_CHANNELS = ['sms', 'whatsapp', 'rcs'];
 
+const normalizeChannel = (channel) => {
+  if (typeof channel !== 'string') return 'sms';
+  const lower = channel.toLowerCase().trim();
+  return SUPPORTED_CHANNELS.includes(lower) ? lower : 'sms';
+};
+
+// For RCS, Twilio routes via Messaging Service / RCS agent and accepts the destination as a plain E.164 number.
+// The whatsapp: prefix only applies to WhatsApp.
 const toTwilioAddress = (phoneNumber, channel) => (
   normalizeChannel(channel) === 'whatsapp' ? `whatsapp:${phoneNumber}` : phoneNumber
 );
+
+const sanitizeMediaUrls = (mediaUrl, contact) => {
+  if (!mediaUrl) return [];
+
+  const list = Array.isArray(mediaUrl) ? mediaUrl : [mediaUrl];
+
+  return list
+    .map((entry) => {
+      if (typeof entry !== 'string') return null;
+      const personalized = typeof contact === 'object' ? personalizeMessage(entry, contact) : entry;
+      const trimmed = String(personalized || '').trim();
+      if (!trimmed) return null;
+      if (!/^https?:\/\//i.test(trimmed)) return null;
+      return trimmed;
+    })
+    .filter(Boolean);
+};
 
 const parseTemplateVariables = (variables) => {
   if (!variables) return {};
@@ -507,6 +532,7 @@ app.post('/api/send-bulk-sms', async (req, res) => {
       contacts,
       message,
       contentTemplate,
+      mediaUrl,
       channel = 'sms',
       twilioConfig,
       senderConfig,
@@ -573,6 +599,11 @@ app.post('/api/send-bulk-sms', async (req, res) => {
             ? personalizeMessage(message, contact)
             : message;
           messageParams.body = personalizedMessage;
+
+          const personalizedMediaUrls = sanitizeMediaUrls(mediaUrl, contact);
+          if (personalizedMediaUrls.length > 0) {
+            messageParams.mediaUrl = personalizedMediaUrls;
+          }
         }
 
         const smsResponse = await client.messages.create(messageParams);
@@ -617,6 +648,7 @@ app.post('/api/schedule-sms', async (req, res) => {
       contacts,
       message,
       contentTemplate,
+      mediaUrl,
       channel = 'sms',
       twilioConfig,
       senderConfig,
@@ -708,6 +740,11 @@ app.post('/api/schedule-sms', async (req, res) => {
             ? personalizeMessage(message, contact)
             : message;
           messageParams.body = personalizedMessage;
+
+          const personalizedMediaUrls = sanitizeMediaUrls(mediaUrl, contact);
+          if (personalizedMediaUrls.length > 0) {
+            messageParams.mediaUrl = personalizedMediaUrls;
+          }
         }
 
         const smsResponse = await client.messages.create(messageParams);

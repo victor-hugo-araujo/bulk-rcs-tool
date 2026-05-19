@@ -44,7 +44,10 @@ export const MESSAGE_DIRECTION = {
 export const CHANNEL_TYPE = {
   SMS: 'sms',
   WHATSAPP: 'whatsapp',
+  RCS: 'rcs',
 }
+
+export const SUPPORTED_CHANNELS = [CHANNEL_TYPE.SMS, CHANNEL_TYPE.WHATSAPP, CHANNEL_TYPE.RCS]
 
 export const API_ENDPOINTS = {
   SEND_BULK_SMS: '/api/send-bulk-sms',
